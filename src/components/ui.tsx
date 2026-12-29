@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -70,8 +71,12 @@ export function Button({
  * Text-only button for navigation headers. The native header already wraps its items in a
  * rounded container, so drawing our own background here would nest two shapes with
  * different radii.
+ *
+ * iOS draws that container in a light capsule in both themes, so the label is always black.
+ * Android has no capsule: the label sits on the themed header background.
  */
 export function HeaderButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -80,7 +85,7 @@ export function HeaderButton({ label, onPress }: { label: string; onPress: () =>
       hitSlop={8}
       style={s.headerButton}
     >
-      <Text style={s.headerButtonLabel}>{label}</Text>
+      <Text style={[s.headerButtonLabel, Platform.OS !== 'ios' && { color: t.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -150,7 +155,7 @@ export function SyncBadge({ status }: { status: SyncStatus }) {
 const s = StyleSheet.create({
   screen: { flex: 1, padding: 16, gap: 12 },
   headerButton: { paddingHorizontal: 4, paddingVertical: 2 },
-  // Always black, like the native back title: the header capsule stays light in both themes.
+  // Black on iOS, like the native back title: the header capsule stays light in both themes.
   headerButtonLabel: { color: '#000000', fontWeight: '600', fontSize: 16 },
   button: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   field: {
