@@ -88,3 +88,50 @@ describe('invitation resync (migration 0003)', () => {
     expect(fn).toContain("set search_path = ''");
   });
 });
+
+// Supabase projects no longer grant API roles access to new tables automatically: without
+// explicit GRANTs every request fails with 403 before RLS is even evaluated.
+describe('table privileges (migration 0004)', () => {
+  const grants = [...sql.matchAll(/grant\s[^;]*;/g)].map((m) => m[0]);
+  const grantsOn = (table: string) => grants.filter((g) => g.includes(`public.${table}`));
+
+  it.each(TABLES)('resets all default privileges on %s for anon and authenticated', (t) => {
+    expect(sql).toMatch(
+      new RegExp(String.raw`revoke all on [^;]*public\.${t}\b[^;]* from anon, authenticated`),
+    );
+  });
+
+  it.each(TABLES)('lets authenticated read %s', (t) => {
+    expect(grantsOn(t).some((g) => /grant select on /.test(g) && /to authenticated/.test(g))).toBe(
+      true,
+    );
+  });
+
+  it('never grants anything to anon on the public tables', () => {
+    expect(grants.filter((g) => /\bto\b[^;]*\banon\b/.test(g))).toEqual([]);
+  });
+
+  it('never grants TRUNCATE, REFERENCES or TRIGGER (TRUNCATE bypasses RLS)', () => {
+    expect(grants.filter((g) => /\b(truncate|references|trigger|delete)\b/.test(g))).toEqual([]);
+  });
+
+  it('keeps list_members insert-less for clients (invitations go through the RPC)', () => {
+    expect(grantsOn('list_members').filter((g) => /grant insert/.test(g))).toEqual([]);
+  });
+
+  it('only lets users edit their display_name on profiles (email drives invitations)', () => {
+    const updates = grantsOn('profiles').filter((g) => /grant update/.test(g));
+    expect(updates).toHaveLength(1);
+    expect(updates[0]).toMatch(
+      /grant update \(display_name\) on public\.profiles to authenticated/,
+    );
+  });
+
+  it('uses column-level update grants only, so keys and ownership cannot be rewritten', () => {
+    for (const t of ['lists', 'list_members', 'list_items', 'profiles']) {
+      for (const g of grantsOn(t).filter((x) => /grant update/.test(x))) {
+        expect(g).toMatch(/grant update \([a-z_, ]+\) on /);
+      }
+    }
+  });
+});
