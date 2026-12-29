@@ -19,7 +19,7 @@ Before implementing:
 **Minimum code that solves the problem. Nothing speculative.**
 
 - No features beyond what was asked.
-- No abstractions for single-use code.
+- No abstractions for single-use code (exception: repository/sync interfaces required to decouple Supabase from UI so NestJS can be plugged in later).
 - No "flexibility" or "configurability" that wasn't requested.
 - No error handling for impossible scenarios.
 - If you write 200 lines and it could be 50, rewrite it.
@@ -65,40 +65,42 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 **Red → Green → Refactor. Never write production behavior before a failing test.**
 
 - Write a failing test first for every new behavior or bugfix, then write the minimal code to make it pass, then clean up while keeping tests green.
-- Cover happy paths, edge cases, and invalid/error cases. Keep unit tests deterministic and isolated from external I/O; test FastAPI endpoints/boundaries with dedicated integration tests.
-- Run tests via `uv run pytest` once configured and verify all tests pass before finishing. Never weaken, skip, or delete tests just to get green runs.
+- Cover happy paths, edge cases (offline mode, duplicate `op_id`, soft deletes, conflict resolution), and invalid/error cases.
+- Keep unit tests deterministic and isolated from external I/O; mock Supabase/network and SQLite boundaries cleanly in unit tests.
+- Run tests via `npm test` (Jest / `jest-expo`) and type-check via `npx tsc --noEmit` before finishing. Never weaken, skip, or delete tests just to get green runs.
 
 ## 6. SOLID Principles
 
 **Keep modules modular and extensible without over-engineering (respect Simplicity First).**
 
-- **Single Responsibility (SRP)**: Give each module, class, router, service, and function one clear reason to change; separate HTTP/FastAPI transport, business logic, and data/external I/O.
-- **Open/Closed (OCP)**: Add new behaviors via extension points (protocols/ABCs, strategies, configuration) rather than editing stable existing logic, without creating speculative abstractions for single-use code.
-- **Liskov Substitution (LSP)**: Ensure implementations and subclasses honor base contracts, types, and expected errors without breaking callers or silently no-oping required behavior.
-- **Interface Segregation (ISP)**: Keep interfaces/protocols small and focused on what a consumer actually needs instead of forcing wide dependencies.
-- **Dependency Inversion (DIP)**: Depend on abstractions/protocols in core domain/service logic rather than concrete clients or framework details; inject dependencies cleanly (including FastAPI `Depends` at the boundary).
+- **Single Responsibility (SRP)**: Separate UI/screens (`app/`), reusable components (`src/components/`), domain/sync logic (`src/services/sync/`), local persistence (`src/db/`), and remote adapters (`src/services/api/`).
+- **Open/Closed (OCP)**: Add new behaviors or remote backends (e.g., future NestJS API) via interfaces/adapters rather than rewriting UI or sync logic.
+- **Liskov Substitution (LSP)**: Ensure implementations (Supabase adapter vs. future NestJS adapter, or mocks) honor base TypeScript interfaces and expected error semantics.
+- **Interface Segregation (ISP)**: Keep repository/sync interfaces small and focused on what consumers actually need.
+- **Dependency Inversion (DIP)**: Core sync/domain logic and UI hooks depend on TypeScript interfaces, never directly on `@supabase/supabase-js`. Inject concrete adapters at the boundary.
 
-## 7. OWASP Top 10 Security Baseline
+## 7. OWASP Mobile & Backend Security Baseline
 
-**Build security into inputs, auth, configuration, and outbound calls by default.**
+**Build security into auth, local storage, RLS, and network calls by default.**
 
-- **Access Control & Auth**: Enforce authentication and authorization checks on every protected route/action; fail closed, prevent IDOR/broken object-level access and privilege escalation, and use safe session/token handling.
-- **Injection & Data Handling**: Validate and type-check untrusted inputs (Pydantic schemas/strict parsing); use parameterized queries/safe APIs and never interpolate untrusted data into SQL, shell commands, HTML/templates, or `eval`/`exec`.
-- **Secrets & Configuration**: Never hardcode secrets, API keys, tokens, or credentials in code or tests; load config from environment variables, keep debug/verbose error exposure off in production, and avoid vulnerable dependencies.
-- **Cryptography & Integrity**: Use modern, vetted cryptographic primitives and secure randomness (`secrets`, never `random` for security); verify integrity of external payloads, deserialization, and build/supply-chain artifacts.
-- **Logging & SSRF**: Log security events without leaking secrets, tokens, credentials, or sensitive PII; validate/allowlist outbound URLs and hosts before making network requests to prevent Server-Side Request Forgery (SSRF).
+- **Access Control & RLS**: Enforce strict PostgreSQL Row-Level Security (RLS) on every Supabase table (`profiles`, `lists`, `list_members`, `list_items`). Fail closed: users can only read/write lists they belong to according to their role (`owner`, `editor`, `viewer`).
+- **Injection & Data Handling**: Always use parameterized SQL queries in `expo-sqlite` (never string interpolation for user inputs). Validate external payloads and user inputs strictly in TypeScript (e.g., `zod` if needed) before writing to SQLite or sending remotely.
+- **Secrets & Session Storage**: Never hardcode API keys, URLs, or secrets in code or tests; load public keys from `EXPO_PUBLIC_*` env vars (`.env` gitignored, `.env.example` committed). Store auth tokens securely via `expo-secure-store`, never in plain `AsyncStorage`.
+- **Logging & Privacy**: Never log auth tokens, session payloads, passwords, or sensitive PII.
 
-## 8. Microservice Architecture (LCB-FT & AI Screening)
+## 8. Mobile Offline-First Architecture (React Native + Supabase)
 
-**Use a lightweight layered modular architecture inside `src/analyse_google/`—no over-engineered Clean/Hexagonal layers, but strict separation of concerns.**
+**Use a lightweight layered architecture inside `src/` and `app/` (Expo Router).**
 
-- **API / Transport (`routers/`, `schemas/`, `main.py` or `app.py`)**: FastAPI routes, Pydantic request/response schemas (`nom`, `prenom`, optional `nom_usage`, structured LCB-FT vigilance output), auth/header checks, and HTTP status mapping. Keep LCB-FT decision rules out of routers.
-- **Orchestration & Vigilance (`services/`, `prompts/`)**: Build search queries/identity variants (`nom`, `prenom`, `nom_usage`), coordinate Google search via AI and LCB-FT risk analysis, apply deterministic vigilance guardrails (uncertain/ambiguous results, missing sources, or malformed AI output fall back to a safe vigilance state), and return traceable output (sources, rationale, timestamp, correlation ID).
-- **External Integrations (`clients/` + focused protocols)**: Isolate outbound calls to Google search via AI and LLM vigilance analysis behind small protocols/clients with explicit timeouts, error handling, and strict response parsing. Mock these client boundaries in `pytest` unit tests rather than hitting live APIs.
-- **Config & Observability (`core/`)**: Centralized settings (`pydantic-settings` / env vars), structured logging without sensitive PII/secrets, and correlation IDs for Symfony calls.
+- **UI / Routing (`app/`, `src/components/`)**: Expo Router screens and presentational components. Read reactively from local state/SQLite—never call `@supabase/supabase-js` or raw SQL directly inside screens.
+- **Local Persistence (`src/db/`)**: `expo-sqlite` schema, migrations, and `outbox` table (`op_id` UUID idempotent, `entity`, `entity_id`, `action`, `payload`, `client_ts`, `status`, `retry_count`). Soft delete only (`deleted_at`).
+- **Sync Engine (`src/services/sync/`)**: Coordinates local mutations → `outbox`, push/pull batching, backoff, and conflict handling (e.g., `updated_at` / HLC + soft delete tombstones) without tying itself to Supabase specifics.
+- **Remote Adapters (`src/services/api/`)**: Focused TypeScript interfaces + initial Supabase implementation (`auth`, `push`, `pull`, Realtime subscription). Designed so a NestJS adapter can later swap in behind the exact same interfaces.
+- **Config & State (`src/core/`, `src/store/`)**: Centralized env config validation and lightweight state (`zustand`).
+- **Supabase Migrations (`supabase/migrations/`)**: Versioned SQL files defining tables, triggers (`updated_at`), and RLS policies. Initial workflow runs against **Supabase Cloud (no Docker required)**; keep migrations clean so local `supabase start` can be adopted later.
 
 ### Architecture Consistency Rules
-- Keep source retrieval/search and LCB-FT vigilance evaluation distinct so prompts, models, or search behavior can evolve independently.
-- Validate all AI outputs through Pydantic schemas before returning or applying vigilance rules.
-- Keep `src/analyse_google/` as the single source of truth for application modules; do not scatter core app logic in `src/main.py`.
+- Local SQLite is the single source of truth for the UI (optimistic, instant offline experience).
+- Every remote call goes through `src/services/api/` interfaces. Never import `@supabase/supabase-js` outside `src/services/api/supabase/`.
+- Never leave a table without RLS policies enabled.
 - Update this section when real modules or conventions are added.
