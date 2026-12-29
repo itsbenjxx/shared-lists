@@ -17,6 +17,7 @@ export interface SessionState {
   init(): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<void>;
+  confirmEmail(code: string): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -30,6 +31,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   invalid_credentials: 'Email ou mot de passe incorrect.',
   email_taken: 'Un compte existe déjà avec cet email. Connectez-vous.',
   invite_failed: "Invitation impossible. Vérifiez l'adresse email.",
+  rate_limited: 'Trop de demandes. Réessayez dans quelques minutes.',
+  link_invalid: 'Lien invalide ou expiré. Essayez de vous connecter.',
   unknown: 'Une erreur est survenue. Réessayez.',
 };
 
@@ -124,6 +127,15 @@ export function createSessionStore(deps: SessionDeps) {
           password,
           passwordSchema,
         ),
+
+      async confirmEmail(code) {
+        set({ error: null, notice: null });
+        try {
+          await activate(await deps.auth.confirmEmail(code));
+        } catch (err) {
+          set({ error: messageFor(err) });
+        }
+      },
 
       async signOut() {
         await deactivate();

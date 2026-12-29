@@ -9,6 +9,8 @@ export type ApiErrorCode =
   | 'invalid_credentials'
   | 'email_taken'
   | 'invite_failed'
+  | 'rate_limited' // auth emails/requests throttled by the backend: retry later
+  | 'link_invalid' // confirmation link expired, already used, or opened on another device
   | 'unknown';
 
 export class ApiError extends Error {
@@ -35,6 +37,8 @@ export interface AuthService {
   getSession(): Promise<AuthSession | null>;
   signIn(email: string, password: string): Promise<AuthSession>;
   signUp(email: string, password: string): Promise<SignUpResult>;
+  /** Completes sign-up from the one-time code carried by the confirmation link. */
+  confirmEmail(code: string): Promise<AuthSession>;
   signOut(): Promise<void>;
   onAuthStateChange(listener: (session: AuthSession | null) => void): Unsubscribe;
 }

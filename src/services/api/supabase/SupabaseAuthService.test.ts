@@ -5,8 +5,8 @@ import { SupabaseAuthService } from './SupabaseAuthService';
 const user = { id: 'u1', email: 'a@x.fr' };
 const session = { user };
 
-function make(auth: Record<string, unknown>) {
-  return new SupabaseAuthService({ auth } as unknown as SupabaseClient);
+function make(auth: Record<string, unknown>, emailRedirectTo?: string) {
+  return new SupabaseAuthService({ auth } as unknown as SupabaseClient, { emailRedirectTo });
 }
 
 describe('SupabaseAuthService', () => {
@@ -69,6 +69,57 @@ describe('SupabaseAuthService', () => {
   it('signUp asks for email confirmation when there is no session', async () => {
     const svc = make({ signUp: async () => ({ data: { session: null, user }, error: null }) });
     expect(await svc.signUp('a@x.fr', 'password1')).toEqual({ status: 'confirmation_required' });
+  });
+
+  it('signUp sends the confirmation link back to the app', async () => {
+    const signUp = jest.fn(async () => ({ data: { session: null, user }, error: null }));
+    await make({ signUp }, 'sharedlists://auth/callback').signUp('a@x.fr', 'password1');
+    expect(signUp).toHaveBeenCalledWith({
+      email: 'a@x.fr',
+      password: 'password1',
+      options: { emailRedirectTo: 'sharedlists://auth/callback' },
+    });
+  });
+
+  it('confirmEmail exchanges the link code for a session', async () => {
+    const exchangeCodeForSession = jest.fn(async () => ({ data: { session, user }, error: null }));
+    const svc = make({ exchangeCodeForSession });
+    expect(await svc.confirmEmail('code-1')).toEqual({ userId: 'u1', email: 'a@x.fr' });
+    expect(exchangeCodeForSession).toHaveBeenCalledWith('code-1');
+  });
+
+  it('confirmEmail maps a rejected code to link_invalid and a network failure to network', async () => {
+    const bad = make({
+      exchangeCodeForSession: async () => ({
+        data: { session: null },
+        error: { name: 'AuthApiError', code: 'flow_state_not_found', status: 404, message: 'x' },
+      }),
+    });
+    await expect(bad.confirmEmail('c')).rejects.toMatchObject({ code: 'link_invalid' });
+    const offline = make({
+      exchangeCodeForSession: async () => ({
+        data: { session: null },
+        error: { name: 'AuthRetryableFetchError', status: 0, message: 'x' },
+      }),
+    });
+    await expect(offline.confirmEmail('c')).rejects.toMatchObject({ code: 'network' });
+  });
+
+  it('signUp maps the email rate limit (HTTP 429) to rate_limited, not network', async () => {
+    const svc = make({
+      signUp: async () => ({
+        data: { session: null, user: null },
+        error: {
+          name: 'AuthApiError',
+          code: 'over_email_send_rate_limit',
+          status: 429,
+          message: 'x',
+        },
+      }),
+    });
+    await expect(svc.signUp('a@x.fr', 'password1')).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
   });
 
   it('signUp reports email_taken when Supabase says the user already exists', async () => {

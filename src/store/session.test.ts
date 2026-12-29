@@ -11,6 +11,7 @@ function setup(opts: { session?: AuthSession | null } = {}) {
     getSession: jest.fn(async () => opts.session ?? null),
     signIn: jest.fn(async () => alice),
     signUp: jest.fn(async (): Promise<SignUpResult> => ({ status: 'confirmation_required' })),
+    confirmEmail: jest.fn(async (_code: string) => alice),
     signOut: jest.fn(async () => {}),
     onAuthStateChange: jest.fn((l: typeof listener) => {
       listener = l;
@@ -103,6 +104,31 @@ describe('session store', () => {
     expect(t.store.getState().error).toMatch(/compte existe déjà.*Connectez-vous/);
     expect(t.store.getState().notice).toBeNull();
     expect(t.store.getState().status).toBe('signedOut');
+  });
+
+  it('confirmEmail signs the user in from the link code', async () => {
+    const t = setup();
+    await t.store.getState().init();
+    await t.store.getState().confirmEmail('code-1');
+    expect(t.auth.confirmEmail).toHaveBeenCalledWith('code-1');
+    expect(t.store.getState()).toMatchObject({ status: 'signedIn', session: alice });
+  });
+
+  it('confirmEmail with a bad link asks the user to sign in instead', async () => {
+    const t = setup();
+    t.auth.confirmEmail.mockRejectedValueOnce(new ApiError('link_invalid'));
+    await t.store.getState().init();
+    await t.store.getState().confirmEmail('stale');
+    expect(t.store.getState().error).toMatch(/lien.*invalide ou expiré.*connecter/i);
+    expect(t.store.getState().status).toBe('signedOut');
+  });
+
+  it('signUp explains when the email rate limit is reached', async () => {
+    const t = setup();
+    t.auth.signUp.mockRejectedValueOnce(new ApiError('rate_limited'));
+    await t.store.getState().init();
+    await t.store.getState().signUp('a@x.fr', 'password1');
+    expect(t.store.getState().error).toMatch(/trop de demandes.*réessayez/i);
   });
 
   it('signOut flushes and wipes local data then signs out', async () => {

@@ -1,5 +1,6 @@
 import NetInfo from '@react-native-community/netinfo';
 import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
 import { openDatabaseAsync } from 'expo-sqlite';
 import { fromExpoSqlite } from '../db/expoSqlite';
 import { SerializedDatabase } from '../db/serialized';
@@ -27,7 +28,9 @@ let cached: Bootstrap | null = null;
 export function bootstrap(): Bootstrap {
   if (cached) return cached;
   try {
-    const backend = createSupabaseServices(loadConfig());
+    const backend = createSupabaseServices(loadConfig(), {
+      emailRedirectTo: Linking.createURL('auth/callback'),
+    });
     const dbPromise = openDatabaseAsync('sharedlists.db').then(async (raw) => {
       await raw.execAsync('PRAGMA journal_mode = WAL');
       return new SerializedDatabase(fromExpoSqlite(raw));

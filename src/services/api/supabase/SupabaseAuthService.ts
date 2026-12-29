@@ -13,7 +13,10 @@ function toSession(session: Session | null): AuthSession | null {
 }
 
 export class SupabaseAuthService implements AuthService {
-  constructor(private readonly client: SupabaseClient) {}
+  constructor(
+    private readonly client: SupabaseClient,
+    private readonly options: { emailRedirectTo?: string } = {},
+  ) {}
 
   async getSession(): Promise<AuthSession | null> {
     const { data, error } = await this.client.auth.getSession();
@@ -30,7 +33,11 @@ export class SupabaseAuthService implements AuthService {
   }
 
   async signUp(email: string, password: string): Promise<SignUpResult> {
-    const { data, error } = await this.client.auth.signUp({ email, password });
+    const { data, error } = await this.client.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: this.options.emailRedirectTo },
+    });
     // With email confirmation on, Supabase hides existing accounts (no error, no session), which
     // already maps to confirmation_required below. It only reports this error when confirmation
     // is off, where nothing is hidden anyway.
@@ -38,6 +45,17 @@ export class SupabaseAuthService implements AuthService {
     if (error) throw toApiError(error);
     const session = toSession(data.session);
     return session ? { status: 'signed_in', session } : { status: 'confirmation_required' };
+  }
+
+  async confirmEmail(code: string): Promise<AuthSession> {
+    const { data, error } = await this.client.auth.exchangeCodeForSession(code);
+    if (error) {
+      const mapped = toApiError(error);
+      throw mapped.code === 'network' ? mapped : new ApiError('link_invalid');
+    }
+    const session = toSession(data.session);
+    if (!session) throw new ApiError('link_invalid');
+    return session;
   }
 
   async signOut(): Promise<void> {

@@ -11,6 +11,8 @@ export function createSupabaseClient(config: AppConfig): SupabaseClient {
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
+      // Email links carry a one-time code bound to this device instead of raw tokens.
+      flowType: 'pkce',
     },
   });
 }

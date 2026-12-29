@@ -14,10 +14,13 @@ export interface BackendServices {
 }
 
 /** Single entry point to the Supabase backend. A NestJS backend would expose the same shape. */
-export function createSupabaseServices(config: AppConfig): BackendServices {
+export function createSupabaseServices(
+  config: AppConfig,
+  options: { emailRedirectTo?: string } = {},
+): BackendServices {
   const client = createSupabaseClient(config);
   return {
-    auth: new SupabaseAuthService(client),
+    auth: new SupabaseAuthService(client, options),
     remote: new SupabaseSyncRemote(client),
     invite: new SupabaseInviteService(client),
     setAppActive(active) {

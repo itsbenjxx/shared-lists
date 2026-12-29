@@ -7,6 +7,10 @@ export function isTransientStatus(status: number | undefined): boolean {
 
 /** Error messages are fixed codes: never forward server text that could echo user input. */
 export function toApiError(error: { name?: string; code?: string; status?: number }): ApiError {
+  // Before the transient check: a 429 here is a quota to wait out, not a connectivity problem.
+  if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
+    return new ApiError('rate_limited');
+  }
   if (error.name === 'AuthRetryableFetchError' || isTransientStatus(error.status)) {
     return new ApiError('network');
   }
