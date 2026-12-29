@@ -69,7 +69,7 @@ describe('supabase migration', () => {
   });
 });
 
-describe('invitation resync (migration 0003)', () => {
+describe('invitation resync (migration invite_resync)', () => {
   const fn =
     [
       ...sql.matchAll(/create or replace function public\.add_member_by_email[\s\S]*?\$\$;/g),
@@ -91,7 +91,7 @@ describe('invitation resync (migration 0003)', () => {
 
 // Supabase projects no longer grant API roles access to new tables automatically: without
 // explicit GRANTs every request fails with 403 before RLS is even evaluated.
-describe('table privileges (migration 0004)', () => {
+describe('table privileges (migration table_privileges)', () => {
   const grants = [...sql.matchAll(/grant\s[^;]*;/g)].map((m) => m[0]);
   const grantsOn = (table: string) => grants.filter((g) => g.includes(`public.${table}`));
 
