@@ -72,7 +72,6 @@ export function Button({
  * different radii.
  */
 export function HeaderButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -81,7 +80,7 @@ export function HeaderButton({ label, onPress }: { label: string; onPress: () =>
       hitSlop={8}
       style={s.headerButton}
     >
-      <Text style={{ color: t.primary, fontWeight: '600', fontSize: 16 }}>{label}</Text>
+      <Text style={s.headerButtonLabel}>{label}</Text>
     </Pressable>
   );
 }
@@ -151,6 +150,8 @@ export function SyncBadge({ status }: { status: SyncStatus }) {
 const s = StyleSheet.create({
   screen: { flex: 1, padding: 16, gap: 12 },
   headerButton: { paddingHorizontal: 4, paddingVertical: 2 },
+  // Always black, like the native back title: the header capsule stays light in both themes.
+  headerButtonLabel: { color: '#000000', fontWeight: '600', fontSize: 16 },
   button: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   field: {
     borderWidth: 1,
