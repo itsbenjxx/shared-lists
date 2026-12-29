@@ -13,7 +13,7 @@ import { isTransientStatus } from './errors';
 
 const PAGE_SIZE = 1000;
 const TIMESTAMP_COLUMNS = ['created_at', 'updated_at', 'deleted_at'];
-/** Tables published to Supabase Realtime (see migration 0002). */
+/** Tables published to Supabase Realtime (see the realtime migration). */
 const REALTIME_TABLES: SyncTable[] = ['lists', 'list_members', 'list_items'];
 
 interface QueryResult {

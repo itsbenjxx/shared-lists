@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, types, tests, bundle
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22.24.0
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      # Code only: some Markdown/JSON files are not Prettier-formatted yet.
+      - run: npx prettier --check "**/*.{js,ts,tsx}"
+
+      - run: npm run typecheck
+
+      - run: npm test
+
+      # Catches Metro resolution/Babel errors that Jest and tsc do not see.
+      - run: npx expo export --platform android --platform ios

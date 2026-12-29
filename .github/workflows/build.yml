@@ -1,0 +1,52 @@
+name: EAS Build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        type: choice
+        options: [preview, development, production]
+        default: preview
+      platform:
+        description: Platform
+        type: choice
+        options: [android, ios, all]
+        default: android
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: EAS build
+    needs: ci
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      # A tag push has no inputs: it builds the Android preview binary.
+      PROFILE: ${{ inputs.profile || 'preview' }}
+      PLATFORM: ${{ inputs.platform || 'android' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22.24.0
+          cache: npm
+
+      - uses: expo/expo-github-action@9.0.3
+        with:
+          eas-version: 28.5.0
+          packager: npm
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - run: npm ci
+
+      # The build runs on EAS servers; follow it on expo.dev.
+      - run: eas build --profile "$PROFILE" --platform "$PLATFORM" --non-interactive --no-wait
