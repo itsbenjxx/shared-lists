@@ -104,3 +104,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Every remote call goes through `src/services/api/` interfaces. Never import `@supabase/supabase-js` outside `src/services/api/supabase/`.
 - Never leave a table without RLS policies enabled.
 - Update this section when real modules or conventions are added.
+
+### Implemented Modules & Conventions (current state)
+- **Composition root**: `src/core/bootstrap.ts` is the only place wiring concrete adapters (expo-sqlite, Supabase, NetInfo, expo-crypto). The backend is exposed through `createSupabaseServices()` (`src/services/api/supabase/index.ts`) returning `{ auth, remote, invite }`; a NestJS backend must expose the same shape.
+- **Sync contract**: `src/services/api/types.ts` documents the `SyncRemote` semantics (idempotent `insert`/`update` ops, permanent refusal = `rejected`, transient failure = `ApiError('network')`). Outbox actions are only `insert` | `update` (soft delete = update of `deleted_at`); `list_members` rows are only added via the `add_member_by_email` RPC.
+- **Pull model**: single cursor on server `updated_at` with an overlap window. Anything that must reach a client whose cursor is already past it has to bump `updated_at` server-side (see migration `0003`). Remote rows never overwrite rows that still have a queued outbox op.
+- **DB access**: all SQL goes through `SqlDatabase` (`src/db/database.ts`). Transactions are serialized by `SerializedDatabase` (expo-sqlite transactions are not exclusive). Table/column names in generated SQL come from the `SYNC_TABLES` whitelist only.
+- **Account isolation**: local data belongs to one user (`prepareDbForUser`); sign-out flushes (bounded) then wipes (`UserRuntime.shutdown({ wipe: true })`).
+- **UI state**: screens read SQLite through `useLiveQuery` (re-run on `useDataStore.version`) and call `runtime.onLocalChange()` after every mutation. With zustand 5, never return a new object from a selector; select one field per call.
+- **Tests**: SQL-level tests run on `node:sqlite` behind `SqlDatabase` (`src/db/testUtils.ts`); `src/services/sync/testing/fakeRemote.ts` is an in-memory server (mirrors the owner-membership trigger) for multi-device tests. Migrations are checked statically in `supabase/migrations.test.ts` (no Postgres available). Regex built from template strings must use `String.raw`.
+- **Migrations**: `0001_init` (schema + RLS), `0002_realtime` (publication), `0003_invite_resync` (invitation bumps `updated_at`). Never edit an applied migration; add a new one.
