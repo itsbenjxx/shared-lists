@@ -1,4 +1,5 @@
 import type { SqlDatabase } from '../../db/database';
+import { SerializedDatabase } from '../../db/serialized';
 import { createTestDb, createTestDeps } from '../../db/testUtils';
 import type { InviteService } from '../api/types';
 import { FakeRemote, FakeServer } from '../sync/testing/fakeRemote';
@@ -14,6 +15,9 @@ async function waitFor(cond: () => boolean | Promise<boolean>) {
   }
   throw new Error('condition not met');
 }
+
+// Serialized like the app database: a local write can overlap the initial sync.
+const createDb = async () => new SerializedDatabase(await createTestDb());
 
 async function open(server: FakeServer, db: SqlDatabase, userId = 'u1') {
   const changes = jest.fn();
@@ -38,7 +42,7 @@ describe('openUserRuntime', () => {
   let runtime: UserRuntime | null = null;
   beforeEach(async () => {
     server = new FakeServer();
-    db = await createTestDb();
+    db = await createDb();
   });
   afterEach(async () => {
     await runtime?.shutdown({ wipe: false });
@@ -65,7 +69,7 @@ describe('openUserRuntime', () => {
   });
 
   it('exposes pulled data from the server', async () => {
-    const other = await createTestDb();
+    const other = await createDb();
     const o2 = await open(server, other, 'u2');
     await o2.runtime.lists.createList('u2', 'Fêtes');
     o2.runtime.onLocalChange();
