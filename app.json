@@ -9,9 +9,11 @@
     "scheme": "sharedlists",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.itsbenjxx.sharedlists"
     },
     "android": {
+      "package": "com.itsbenjxx.sharedlists",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -36,6 +38,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8155f10e-f628-4eef-b6cb-7fa0233021b1"
+      }
+    },
+    "owner": "itsbenjx"
   }
 }
