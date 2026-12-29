@@ -66,6 +66,26 @@ export function Button({
   );
 }
 
+/**
+ * Text-only button for navigation headers. The native header already wraps its items in a
+ * rounded container, so drawing our own background here would nest two shapes with
+ * different radii.
+ */
+export function HeaderButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={8}
+      style={s.headerButton}
+    >
+      <Text style={{ color: t.primary, fontWeight: '600', fontSize: 16 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Field(props: TextInputProps) {
   const t = useTheme();
   return (
@@ -130,6 +150,7 @@ export function SyncBadge({ status }: { status: SyncStatus }) {
 
 const s = StyleSheet.create({
   screen: { flex: 1, padding: 16, gap: 12 },
+  headerButton: { paddingHorizontal: 4, paddingVertical: 2 },
   button: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   field: {
     borderWidth: 1,

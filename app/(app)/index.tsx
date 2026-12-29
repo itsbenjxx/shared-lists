@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { Alert, FlatList, Pressable, RefreshControl, View } from 'react-native';
-import { AddBar, Button, Screen, SyncBadge, Txt } from '../../src/components/ui';
+import { AddBar, Button, HeaderButton, Screen, SyncBadge, Txt } from '../../src/components/ui';
 import { useTheme } from '../../src/core/theme';
 import { useDataStore } from '../../src/store/data';
 import { useLiveQuery } from '../../src/store/useLiveQuery';
@@ -37,7 +37,7 @@ export default function Lists() {
     <Screen>
       <Stack.Screen
         options={{
-          headerRight: () => <Button variant="secondary" label="Déconnexion" onPress={signOut} />,
+          headerRight: () => <HeaderButton label="Déconnexion" onPress={signOut} />,
         }}
       />
       <SyncBadge status={syncStatus} />
